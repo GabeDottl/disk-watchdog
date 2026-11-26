@@ -780,13 +780,20 @@ def update_incident(config, run, sample):
 
 
 def run_cleanup(config):
-    sample = scan(config)
     state = config["state_dir"]
-    before = sample["free_bytes"]
     run_id = uuid.uuid4().hex
     targets = sorted(config["approvals"], key=lambda row: row["path"])
-    run = {"version": 1, "id": run_id, "timestamp": timestamp(),
-           "free_before_bytes": before, "targets": [], "errors": []}
+    run = {"version": 1, "id": run_id, "timestamp": timestamp(), "targets": [], "errors": []}
+    try:
+        sample = scan(config)
+    except OSError as error:
+        run.update(status="attention", free_before_bytes=None, free_after_bytes=None,
+                   free_delta_bytes=None, deleted_allocated_bytes=0, incident=None,
+                   incident_deferred="initial_scan_failed")
+        run["errors"].append({"type": "initial_scan_failed", "reason": str(error)})
+        append_json(state / "runs.jsonl", run)
+        return run
+    before = run["free_before_bytes"] = sample["free_bytes"]
     try:
         for row in targets:
             target = clean_target(row, config, run_id)

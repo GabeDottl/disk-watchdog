@@ -269,6 +269,13 @@ class WatchdogTest(unittest.TestCase):
         (build / "out").write_text("generated")
         self.cli("approve", build, "build", "--age-hours", 0)
         _, config = watchdog.read_config(self.config)
+
+        with patch.object(watchdog, "free_bytes", side_effect=OSError("fixture measurement failure")):
+            unmeasured = watchdog.run_cleanup(config)
+        self.assertEqual(unmeasured["incident_deferred"], "initial_scan_failed")
+        self.assertEqual(self.cli("report")["latest_run"]["status"], "attention")
+        self.assertTrue((build / "out").exists())
+
         def simulate_partial(path, entries, removed):
             file = path / "out"
             file.unlink()
